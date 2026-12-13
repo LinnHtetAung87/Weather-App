@@ -1,39 +1,61 @@
-import urllib.request
 import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
 from django.shortcuts import render
+
 # Create your views here.
 
 
 def index(request):
+    data = {}
     if request.method == 'POST':
-        city = request.POST['city']
-
-        source = urllib.request.urlopen('http://api.openweathermap.org/data/2.5/weather?q=' + city + '&appid=' + os.environ.get('OPENWEATHER_API_KEY','') + '&units=metric').read()
-        list_of_data = json.loads(source)
-
-        data = {
-            "country_code": str(list_of_data['sys']['country']),
-            "coordinate": str(list_of_data['coord']['lon']) + ', '
-            + str(list_of_data['coord']['lat']),
-
-            "temp": str(list_of_data['main']['temp']) + ' °C',
-            "pressure": str(list_of_data['main']['pressure']),
-            "humidity": str(list_of_data['main']['humidity']),
-            'main': str(list_of_data['weather'][0]['main']),
-            'description': str(list_of_data['weather'][0]['description']),
-            'icon': list_of_data['weather'][0]['icon'],
-        }
-        print(data)
-    else:
-        data = {}
+        city = (request.POST.get('city') or '').strip()
+        api_key = os.environ.get('OPENWEATHER_API_KEY', '')
+        if not city:
+            data = {"error": "Please enter a city name."}
+        elif not api_key:
+            data = {"error": "Weather service is not configured."}
+        else:
+            url = (
+                'https://api.openweathermap.org/data/2.5/weather?q='
+                + urllib.parse.quote(city)
+                + '&appid=' + urllib.parse.quote(api_key)
+                + '&units=metric'
+            )
+            try:
+                with urllib.request.urlopen(url, timeout=10) as response:
+                    list_of_data = json.loads(response.read())
+                weather = (list_of_data.get('weather') or [{}])[0]
+                main = list_of_data.get('main') or {}
+                coord = list_of_data.get('coord') or {}
+                data = {
+                    "country_code": str((list_of_data.get('sys') or {}).get('country', '')),
+                    "coordinate": str(coord.get('lon', '')) + ', ' + str(coord.get('lat', '')),
+                    "temp": str(main.get('temp', '')) + ' \u00b0C',
+                    "pressure": str(main.get('pressure', '')),
+                    "humidity": str(main.get('humidity', '')),
+                    'main': str(weather.get('main', '')),
+                    'description': str(weather.get('description', '')),
+                    'icon': weather.get('icon', ''),
+                }
+                if not data["country_code"] or main.get('temp') is None:
+                    data = {"error": "Could not find weather for that city."}
+            except urllib.error.HTTPError as exc:
+                # 404 = unknown city, 401 = bad key, etc. Never 500 on upstream.
+                data = {"error": "City not found. Please check the name and try again."
+                        if exc.code == 404 else
+                        "Weather service is unavailable right now. Please try again later."}
+            except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+                data = {"error": "Weather service is unavailable right now. Please try again later."}
 
     return render(request, "main/index.html", data)
 
+
 # --- Read-only MCP server (JSON-RPC tools/list + tools/call) ---
-import os
-import re
 import time
-import urllib.parse
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -56,17 +78,8 @@ class _McpError(Exception):
 
 
 def _owm_key():
-    # Prefer env var; fall back to the key already used by index() above
-    # without copying it into this code. The key is never returned.
-    key = os.environ.get("OPENWEATHER_API_KEY")
-    if key:
-        return key
-    try:
-        with open(__file__) as f:
-            m = re.search(r"appid=([0-9a-f]{16,})", f.read())
-        return m.group(1) if m else None
-    except OSError:
-        return None
+    # Env only; the key is never returned to callers.
+    return os.environ.get("OPENWEATHER_API_KEY") or None
 
 
 def _mcp_call(name, args):

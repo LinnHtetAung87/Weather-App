@@ -60,7 +60,7 @@
     <div class="container">
         <div class="jumbotron text-center mt-5">
             <h1 class="display-4"> 
-                <img src="http://openweathermap.org/img/w/{{ icon }}.png" alt="Weather Icon" style="width: 150px; height: 150px;">
+                {% if icon %}<img src="https://openweathermap.org/img/w/{{ icon }}.png" alt="Weather Icon" style="width: 150px; height: 150px;">{% endif %}
                 Huraay! Welcome
             </h1>
             <p class="lead">Powered by Python & Django Framework</p>
@@ -78,6 +78,12 @@
             </div>
         </form>
 
+        {% if error %}
+        <div class="row justify-content-center"><div class="col-md-8">
+            <div class="alert alert-warning text-center" role="alert">{{ error }}</div>
+        </div></div>
+        {% endif %}
+
         <!-- Weather Card -->
         {% if country_code and coordinate and temp and pressure and humidity and description %}
         <div class="row justify-content-center">
@@ -90,7 +96,7 @@
                     <h4><span class="badge badge-primary">Humidity:</span> {{ humidity }}%</h4>
                     <h4>
                         <span class="badge badge-primary">Forecast:</span> {{ main }}
-                        <img src="http://openweathermap.org/img/w/{{ icon }}.png" alt="Weather Icon" style="width: 50px;">
+                        <img src="https://openweathermap.org/img/w/{{ icon }}.png" alt="Weather Icon" style="width: 50px;">
                     </h4>
                     <h4><span class="badge badge-primary">Date:</span> <span id="dynamic-date">{{ date }}</span></h4>
                     <h4><span class="badge badge-primary">Time:</span> <span id="dynamic-time">{{ time }}</span></h4>
@@ -112,27 +118,28 @@
         
         document.addEventListener("DOMContentLoaded", function () {
         
-            // Update Date dynamically
+            // Update Date/Time dynamically (elements only exist with a weather card)
             const dateElement = document.getElementById('dynamic-date');
-            const currentDate = new Date().toLocaleDateString();  // Gets the current date
-                  dateElement.textContent = currentDate;
-
-            // Update Time dynamically
-            const timeElement = document.getElementById('dynamic-time');
-            function updateTime() {
-            const currentTime = new Date().toLocaleTimeString();  // Gets the current time
-                  timeElement.textContent = currentTime;
+            if (dateElement) {
+                dateElement.textContent = new Date().toLocaleDateString();
             }
-                            
-            // Update the time every second
-            setInterval(updateTime, 1000);
+            const timeElement = document.getElementById('dynamic-time');
+            if (timeElement) {
+                const updateTime = function () {
+                    timeElement.textContent = new Date().toLocaleTimeString();
+                };
+                updateTime();
+                setInterval(updateTime, 1000);
+            }
         });
         document.addEventListener("DOMContentLoaded", function () {
             const date = new Date();
-            document.getElementById("year").textContent = date.getFullYear();
+            const yearEl = document.getElementById("year");
+            if (yearEl) yearEl.textContent = date.getFullYear();
 
             const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
-            document.getElementById("datetime").textContent = date.toLocaleDateString('en-US', options);
+            const datetimeEl = document.getElementById("datetime");
+            if (datetimeEl) datetimeEl.textContent = date.toLocaleDateString('en-US', options);
         });
     </script>
 

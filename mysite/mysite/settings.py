@@ -21,12 +21,28 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-@f9&957f_oa0znopb469)ebd=@%s2q1hk5#ov63fxr^)+&fxh='
+# Set DJANGO_SECRET_KEY in the environment (e.g. Render env vars) in production.
+# The fallback below is a DEV-ONLY placeholder: it is public in source control,
+# so never rely on it on a deployed site.
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'dev-only-insecure-fallback-set-DJANGO_SECRET_KEY-in-production',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# DEBUG defaults to False; set DJANGO_DEBUG=true/1/yes locally to enable.
+DEBUG = os.environ.get('DJANGO_DEBUG', '').strip().lower() in ('1', 'true', 'yes', 'on')
 
-ALLOWED_HOSTS = []
+# Comma-separated DJANGO_ALLOWED_HOSTS env var overrides these defaults.
+# '.onrender.com' matches any Render subdomain; localhost is for local dev.
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get(
+        'DJANGO_ALLOWED_HOSTS',
+        '.onrender.com,localhost,127.0.0.1',
+    ).split(',')
+    if host.strip()
+]
 
 
 # Application definition
@@ -131,8 +147,3 @@ STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-ALLOWED_HOSTS = [
-    'weather-app-uj8r.onrender.com',
-    'localhost',  # Optional: Allow local development
-    '127.0.0.1',  # Optional: Allow local development
-]
