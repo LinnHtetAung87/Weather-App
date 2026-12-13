@@ -8,7 +8,7 @@ def index(request):
     if request.method == 'POST':
         city = request.POST['city']
 
-        source = urllib.request.urlopen('http://api.openweathermap.org/data/2.5/weather?q=' + city + '&appid=db61a63b1bf376b289b82b5ba3586812&units=metric').read()
+        source = urllib.request.urlopen('http://api.openweathermap.org/data/2.5/weather?q=' + city + '&appid=' + os.environ.get('OPENWEATHER_API_KEY','') + '&units=metric').read()
         list_of_data = json.loads(source)
 
         data = {
