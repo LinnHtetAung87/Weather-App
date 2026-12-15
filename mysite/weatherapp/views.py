@@ -66,6 +66,8 @@ _MCP_TOOLS = [
     {"name": "get_weather", "description": "Current weather for a city (default London) via OpenWeatherMap, metric units.", "inputSchema": {"type": "object", "properties": {"city": {"type": "string", "description": "City name, e.g. London"}}}},
     {"name": "get_forecast", "description": "5-day forecast for a city (default London) via OpenWeatherMap, summarized per day, metric units.", "inputSchema": {"type": "object", "properties": {"city": {"type": "string", "description": "City name, e.g. London"}}}},
     {"name": "convert_temp", "description": "Convert a temperature between C, F and K.", "inputSchema": {"type": "object", "properties": {"value": {"type": "number", "description": "Temperature value"}, "from": {"type": "string", "enum": ["C", "F", "K"], "description": "Source unit"}, "to": {"type": "string", "enum": ["C", "F", "K"], "description": "Target unit"}}, "required": ["value", "from", "to"]}},
+    {"name": "calculate_dew_point", "description": "Dew point (C) from temperature C and relative humidity % (Magnus formula). Pure calculation, no API key.", "inputSchema": {"type": "object", "properties": {"tempC": {"type": "number"}, "humidity": {"type": "number", "description": "Relative humidity 1-100"}}, "required": ["tempC", "humidity"]}},
+    {"name": "convert_wind_speed", "description": "Convert wind speed between ms, kmh, mph and knots. Pure calculation, no API key.", "inputSchema": {"type": "object", "properties": {"value": {"type": "number"}, "from": {"type": "string", "enum": ["ms", "kmh", "mph", "knots"]}, "to": {"type": "string", "enum": ["ms", "kmh", "mph", "knots"]}}, "required": ["value", "from", "to"]}},
 ]
 
 
@@ -168,6 +170,39 @@ def _mcp_call(name, args):
             raise _McpError(-32602, "temperature below absolute zero")
         result = {"C": celsius, "F": celsius * 9 / 5 + 32, "K": celsius + 273.15}[dst]
         return {"value": value, "from": src, "to": dst, "result": round(result, 2), "unit": dst}
+    if name == "calculate_dew_point":
+        import math
+        args = args or {}
+        try:
+            temp_c = float(args.get("tempC"))
+            humidity = float(args.get("humidity"))
+        except (TypeError, ValueError):
+            raise _McpError(-32602, "tempC and humidity must be numbers")
+        if not (-80 <= temp_c <= 60):
+            raise _McpError(-32602, "tempC must be between -80 and 60")
+        if not (0 < humidity <= 100):
+            raise _McpError(-32602, "humidity must be > 0 and <= 100")
+        # Magnus formula (a=17.27, b=237.7 C).
+        alpha = (17.27 * temp_c / (237.7 + temp_c)) + math.log(humidity / 100.0)
+        dew = 237.7 * alpha / (17.27 - alpha)
+        return {"tempC": temp_c, "humidity": humidity,
+                "dewPointC": round(dew, 2), "formula": "Magnus (a=17.27, b=237.7)"}
+    if name == "convert_wind_speed":
+        args = args or {}
+        # Factor to metres per second.
+        factors = {"ms": 1.0, "kmh": 1 / 3.6, "mph": 0.44704, "knots": 0.514444}
+        src = str(args.get("from", "")).strip().lower()
+        dst = str(args.get("to", "")).strip().lower()
+        try:
+            value = float(args.get("value"))
+        except (TypeError, ValueError):
+            raise _McpError(-32602, "value must be a number")
+        if src not in factors or dst not in factors:
+            raise _McpError(-32602, "from and to must each be one of ms, kmh, mph, knots")
+        if value < 0:
+            raise _McpError(-32602, "value must be >= 0")
+        result = value * factors[src] / factors[dst]
+        return {"value": value, "from": src, "to": dst, "result": round(result, 2)}
     return None
 
 
